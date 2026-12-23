@@ -71,7 +71,6 @@ CfDnsClient cfDnsClient = new CfDnsClientBuilder()
     .withBaseUrl("https://api.cloudflare.com/client/v4") // HTTPS required;
     .withConnectTimeout(Duration.ofSeconds(5))               // default: 10 s
     .withResponseTimeout(Duration.ofSeconds(15))             // default: 30 s
-    .withEmptyResultThrowsException(true)                    // default: false
     .build();
 ```
 
@@ -117,12 +116,17 @@ Get detailed information about a specific zone by its name.
 
 - **Parameters**:
     - `String name` - The zone name (e.g., "example.com").
-- **Returns**: A `ZoneEntity` object.
+- **Returns**: An `Optional<ZoneEntity>`; it is empty if the zone does not exist.
 
 ```java
-ZoneEntity zone = cfDnsClient.zoneGet("example.com");
-System.out.println("Zone ID: " + zone.getId());
+Optional<ZoneEntity> zone = cfDnsClient.zoneGet("example.com");
+zone.ifPresent(value -> System.out.println("Zone ID: " + value.getId()));
+
+// Require the zone to exist
+ZoneEntity requiredZone = cfDnsClient.zoneGet("example.com").orElseThrow();
 ```
+
+List methods return an empty list when there are no matches; check `isEmpty()` if needed.
 
 ---
 
@@ -483,15 +487,19 @@ The `CfDnsClient` provides internal error-handling mechanisms through exceptions
   `getStatusCode()` returns the HTTP status code (or `CloudflareApiException.NO_STATUS_CODE` if there was no response)
   and `getErrors()` the error codes and messages reported by Cloudflare.
 - `CloudflareNotFoundException` is thrown if Cloudflare responds with HTTP status 404 (e.g. deleting a non-existing record).
-- `CloudflareNotFoundException` is also thrown when the requested resource (single or multiple) is not found, if enabled via the `emptyResultThrowsException` flag during initialization. **Default is `false`**, meaning empty results will be returned without throwing an exception.
+- `client.zone(name)` throws `CloudflareNotFoundException` if the zone does not exist. `zoneGet(name)` instead returns `Optional.empty()`, and list methods return an empty list when no entries match.
+- Create and update operations throw `CloudflareApiException` if Cloudflare reports success but returns no record.
 
-To enable exception throwing for empty results:
+#### Migration from 1.x
 
 ```java
-CfDnsClient client = new CfDnsClientBuilder()
-    .withApiTokenAuth("your-api-token")
-    .withEmptyResultThrowsException(true)
-    .build();
+Optional<ZoneEntity> maybeZone = client.zoneGet("example.com");
+ZoneEntity zone = maybeZone.orElseThrow();
+
+List<RecordEntity> records = client.recordListBySubdomain(zone, "www", RecordType.A);
+if (records.isEmpty()) {
+  // No matching records
+}
 ```
 
 ## Example:
@@ -499,15 +507,13 @@ CfDnsClient client = new CfDnsClientBuilder()
 ```java
 try {
   List<RecordEntity> records = cfDnsClient.recordListBySubdomain(zone, "www", RecordType.A);
-  System.out.println("Record IP: "+records.get(0).getContent());
-} catch (CloudflareApiException e) {
-  if (e instanceof CloudflareNotFoundException) {
-    log.warn("Subdomain not found: www");
-  } else {
-    log.error("Error while getting records of subdomain www (HTTP status {}, errors {})",
-        e.getStatusCode(), e.getErrors(), e);
-    throw e;
+  if (!records.isEmpty()) {
+    System.out.println("Record IP: "+records.get(0).getContent());
   }
+} catch (CloudflareApiException e) {
+  log.error("Error while getting records of subdomain www (HTTP status {}, errors {})",
+      e.getStatusCode(), e.getErrors(), e);
+  throw e;
 }
 ```
 

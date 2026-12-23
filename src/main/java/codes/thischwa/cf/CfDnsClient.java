@@ -24,6 +24,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -46,7 +47,7 @@ import org.jetbrains.annotations.Nullable;
  *     .build()) {
  *
  *   // Retrieve a zone
- *   ZoneEntity zone = cfDnsClient.zoneGet("example.com");
+ *   ZoneEntity zone = cfDnsClient.zoneGet("example.com").orElseThrow();
  *   System.out.println("Zone ID: " + zone.getId());
  *
  *   // Retrieve records of a subdomain
@@ -65,15 +66,6 @@ import org.jetbrains.annotations.Nullable;
  * <pre><code>
  * CfDnsClient cfDnsClient = new CfDnsClientBuilder()
  *     .withEmailKeyAuth("email@example.com", "your-api-key")
- *     .build();
- * </code></pre>
- *
- * <p>Example with exception throwing enabled:
- * <pre><code>
- * // Throws exception when results are empty
- * CfDnsClient cfDnsClient = new CfDnsClientBuilder()
- *     .withApiTokenAuth("your-api-token")
- *     .withEmptyResultThrowsException(true)
  *     .build();
  * </code></pre>
  *
@@ -111,41 +103,34 @@ public class CfDnsClient extends CfBasicHttpClient {
 
   private final ResponseValidator responseValidator;
 
-  private final boolean emptyResultThrowsException;
-
   private final int recordsPerPage;
 
   /**
    * Constructs a new instance of {@code CfDnsClient}.
    *
-   * @param emptyResultThrowsException A boolean value indicating whether an exception should be
-   *                                   thrown when the result is empty. Applies to both single and
-   *                                   multiple result requests. Default is false.
-   * @param baseUrl                    The base URL for the Cloudflare API endpoint.
-   * @param auth                       The authentication mechanism to use (ApiTokenAuth or EmailKeyAuth)
+   * @param baseUrl The base URL for the Cloudflare API endpoint.
+   * @param auth    The authentication mechanism to use (ApiTokenAuth or EmailKeyAuth)
    */
-  CfDnsClient(boolean emptyResultThrowsException, String baseUrl, CfDnsClientBuilder.CfAuth auth) {
-    this(emptyResultThrowsException, baseUrl, auth, RECORDS_PER_PAGE);
+  CfDnsClient(String baseUrl, CfDnsClientBuilder.CfAuth auth) {
+    this(baseUrl, auth, RECORDS_PER_PAGE);
   }
 
   /**
    * Constructs a new instance of {@code CfDnsClient} with a custom page size for fetching all DNS
    * records. Intended for tests, which need to fetch multiple pages with only a few records.
    */
-  CfDnsClient(boolean emptyResultThrowsException, String baseUrl, CfDnsClientBuilder.CfAuth auth,
-              int recordsPerPage) {
-    this(emptyResultThrowsException, baseUrl, auth, recordsPerPage,
+  CfDnsClient(String baseUrl, CfDnsClientBuilder.CfAuth auth, int recordsPerPage) {
+    this(baseUrl, auth, recordsPerPage,
         CfDnsClientBuilder.DEFAULT_CONNECT_TIMEOUT, CfDnsClientBuilder.DEFAULT_RESPONSE_TIMEOUT);
   }
 
   /**
    * Constructs a new instance of {@code CfDnsClient} with all settings.
    */
-  CfDnsClient(boolean emptyResultThrowsException, String baseUrl, CfDnsClientBuilder.CfAuth auth,
-              int recordsPerPage, Duration connectTimeout, Duration responseTimeout) {
+  CfDnsClient(String baseUrl, CfDnsClientBuilder.CfAuth auth, int recordsPerPage,
+              Duration connectTimeout, Duration responseTimeout) {
     super(baseUrl, auth, connectTimeout, responseTimeout);
-    this.responseValidator = new ResponseValidator(emptyResultThrowsException);
-    this.emptyResultThrowsException = emptyResultThrowsException;
+    this.responseValidator = new ResponseValidator();
     this.recordsPerPage = recordsPerPage;
   }
 
@@ -224,10 +209,8 @@ public class CfDnsClient extends CfBasicHttpClient {
    * @throws IllegalArgumentException if the name is blank or contains invalid characters
    */
   public ZoneOperations zone(String zoneName) throws CloudflareApiException {
-    ZoneEntity zoneEntity = zoneGet(zoneName);
-    if (zoneEntity == null) {
-      throw new CloudflareNotFoundException("Zone not found: " + zoneName);
-    }
+    ZoneEntity zoneEntity = zoneGet(zoneName)
+        .orElseThrow(() -> new CloudflareNotFoundException("Zone not found: " + zoneName));
     return new ZoneOperationsImpl(this, zoneEntity);
   }
 
@@ -273,21 +256,18 @@ public class CfDnsClient extends CfBasicHttpClient {
    * Retrieves detailed information about a specific zone by its name.
    *
    * @param name The name of the zone to retrieve information for.
-   * @return A {@link ZoneEntity} object that contains details of the specified zone, or
-   *     {@code null} if the zone doesn't exist and 'emptyResultThrowsException' is disabled.
-   * @throws CloudflareNotFoundException If the zone doesn't exist and 'emptyResultThrowsException'
-   *                                     is enabled.
-   * @throws CloudflareApiException      If an error occurs while making the API request or
-   *                                     processing the response.
+   * @return an {@link Optional} containing the zone if it exists, or {@link Optional#empty()}
+   *     otherwise
+   * @throws CloudflareApiException If an error occurs while making the API request or processing
+   *                                the response.
    * @throws IllegalArgumentException if the name is blank or contains invalid characters
    */
-  @Nullable
-  public ZoneEntity zoneGet(String name) throws CloudflareApiException {
+  public Optional<ZoneEntity> zoneGet(String name) throws CloudflareApiException {
     String endpoint = CfRequest.ZONE_INFO.buildPath(validateName(name, "zone name"));
     ZoneMultipleResponse response = getRequest(endpoint, ZoneMultipleResponse.class);
     checkResponse(response, true);
     List<ZoneEntity> zones = response.getResult();
-    return (zones == null || zones.isEmpty()) ? null : zones.get(0);
+    return zones == null || zones.isEmpty() ? Optional.empty() : Optional.of(zones.get(0));
   }
 
   /**
@@ -335,8 +315,6 @@ public class CfDnsClient extends CfBasicHttpClient {
    * @param types     Optional DNS record types to filter the results. If none are given, records of
    *                  all types are returned.
    * @return A list of {@code RecordEntity} objects representing the DNS records for the specified domain.
-   * @throws CloudflareNotFoundException if no records were found and 'emptyResultThrowsException'
-   *                                     is enabled
    * @throws CloudflareApiException      if an error occurs while interacting with the Cloudflare API
    * @throws IllegalArgumentException if the subdomain is blank, contains invalid characters or
    *                                  cannot be converted to Punycode
@@ -358,8 +336,6 @@ public class CfDnsClient extends CfBasicHttpClient {
    * @param types Optional DNS record types to filter the results. If none are given, records of all
    *              types are returned.
    * @return A list of {@code RecordEntity} objects representing the DNS records for the specified zone.
-   * @throws CloudflareNotFoundException if no records were found and 'emptyResultThrowsException'
-   *                                     is enabled
    * @throws CloudflareApiException      if an error occurs while interacting with the Cloudflare API
    */
   public List<RecordEntity> recordListByType(ZoneEntity zone, @Nullable RecordType... types)
@@ -427,8 +403,11 @@ public class CfDnsClient extends CfBasicHttpClient {
     RecordEntity payload = writableCopy(rec, false);
     RecordSingleResponse resp = postRequest(endpoint, payload, RecordSingleResponse.class);
     checkResponse(resp);
-    log.info("Record {} of type {} successful created.", rec.getSubdomain(), rec.getType());
     RecordEntity retRec = resp.getResult();
+    if (retRec == null) {
+      throw new CloudflareApiException("No record returned after create");
+    }
+    log.info("Record {} of type {} successful created.", rec.getSubdomain(), rec.getType());
     assignZone(retRec, zone);
     return retRec;
   }
@@ -491,8 +470,11 @@ public class CfDnsClient extends CfBasicHttpClient {
     RecordEntity payload = writableCopy(rec, false);
     RecordSingleResponse resp = patchRequest(endpoint, payload, RecordSingleResponse.class);
     checkResponse(resp);
-    log.info("Record {} of type {} successful updated.", rec.getSubdomain(), rec.getType());
     RecordEntity retRec = resp.getResult();
+    if (retRec == null) {
+      throw new CloudflareApiException("No record returned after update");
+    }
+    log.info("Record {} of type {} successful updated.", rec.getSubdomain(), rec.getType());
     assignZone(retRec, zone);
     return retRec;
   }
@@ -513,13 +495,7 @@ public class CfDnsClient extends CfBasicHttpClient {
   public void recordDeleteTypeIfExists(ZoneEntity zone, String subdomain, RecordType... recordTypes)
       throws CloudflareApiException {
     String fqdn = buildFqdn(zone, subdomain);
-    List<RecordEntity> recs;
-    try {
-      recs = recordListBySubdomain(zone, subdomain, recordTypes);
-    } catch (CloudflareNotFoundException e) {
-      log.trace("No record of type {} found for domain {}.", recordTypes, fqdn);
-      return;
-    }
+    List<RecordEntity> recs = recordListBySubdomain(zone, subdomain, recordTypes);
     for (RecordEntity rec : recs) {
       try {
         recordDelete(zone, rec);
@@ -573,8 +549,7 @@ public class CfDnsClient extends CfBasicHttpClient {
   }
 
   private List<RecordEntity> filterAndSetZoneRecords(ZoneEntity zone, @Nullable RecordType[] types,
-                                                     @Nullable List<RecordEntity> recs)
-      throws CloudflareNotFoundException {
+                                                     @Nullable List<RecordEntity> recs) {
     if (recs == null) {
       recs = List.of();
     }
@@ -590,10 +565,6 @@ public class CfDnsClient extends CfBasicHttpClient {
     }
     filtered.forEach(rec -> assignZone(rec, zone));
 
-    // special exception for an empty result, normally it's done in the RecordValidator
-    if (filtered.isEmpty() && emptyResultThrowsException) {
-      throw new CloudflareNotFoundException("No records exist after filtering zone: " + zone.getName());
-    }
     return filtered;
   }
 

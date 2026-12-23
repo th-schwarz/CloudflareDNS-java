@@ -39,7 +39,7 @@ public class CfClientIntegrationTest {
 
   private static final String API_TOKEN = System.getenv("API_TOKEN");
 
-  private final CfDnsClient client = new CfDnsClientBuilder().withEmptyResultThrowsException(true).withApiTokenAuth(API_TOKEN).build();
+  private final CfDnsClient client = new CfDnsClientBuilder().withApiTokenAuth(API_TOKEN).build();
 
   private static final String IP_PREFIX = "130.0.0.";
   private static final String UPDATED_IP_PREFIX = "130.1.0.";
@@ -54,13 +54,13 @@ public class CfClientIntegrationTest {
 
   @Test
   void testUnknownSld() throws Exception {
-    ZoneEntity zone = client.zoneGet(ZONE_STR);
-    assertThrows(CloudflareNotFoundException.class, () -> client.recordListBySubdomain(zone, "unknown", RecordType.A));
+    ZoneEntity zone = client.zoneGet(ZONE_STR).orElseThrow();
+    assertTrue(client.recordListBySubdomain(zone, "unknown", RecordType.A).isEmpty());
   }
 
   @Test
   void testAddHost() throws Exception {
-    ZoneEntity zone = client.zoneGet(ZONE_STR);
+    ZoneEntity zone = client.zoneGet(ZONE_STR).orElseThrow();
 
     try {
       // clean-up
@@ -96,8 +96,7 @@ public class CfClientIntegrationTest {
       assertEquals(RecordType.AAAA.getType(), createdRecordAAAA.getType());
 
       client.recordDeleteTypeIfExists(zone, SLD_STR, RecordType.A, RecordType.AAAA);
-      assertThrows(CloudflareNotFoundException.class,
-          () -> client.recordListBySubdomain(zone, SLD_STR, RecordType.A, RecordType.AAAA));
+      assertTrue(client.recordListBySubdomain(zone, SLD_STR, RecordType.A, RecordType.AAAA).isEmpty());
     } finally {
       // cleanup in case of failures during test
       try {
@@ -124,14 +123,13 @@ public class CfClientIntegrationTest {
     List<ZoneEntity> zList = client.zoneList();
     assertEquals(1, zList.size());
 
-    assertThrows(CloudflareNotFoundException.class,
-        () -> client.recordListBySubdomain(zList.get(0), "not-existing"));
+    assertTrue(client.recordListBySubdomain(zList.get(0), "not-existing").isEmpty());
   }
 
   @Test
   void testDns() throws Exception {
     // starting point: already existing zone 'mein-d-ns.de'
-    ZoneEntity z = client.zoneGet(ZONE_STR);
+    ZoneEntity z = client.zoneGet(ZONE_STR).orElseThrow();
     assertEquals("cf9d8b12f61423f280e0a3ea2a96d921", z.getId());
     assertEquals("mein-d-ns.de", z.getName());
     assertEquals("active", z.getStatus());
@@ -241,13 +239,11 @@ public class CfClientIntegrationTest {
 
       // delete AAAA record and verify it's gone
       assertTrue(client.recordDelete(z, createdRe2));
-      assertThrows(CloudflareNotFoundException.class,
-          () -> client.recordListBySubdomain(z, randomSld, RecordType.AAAA));
+      assertTrue(client.recordListBySubdomain(z, randomSld, RecordType.AAAA).isEmpty());
 
       // delete A record using helper and verify it's gone
       client.recordDeleteTypeIfExists(z, randomSld, RecordType.A);
-      assertThrows(CloudflareNotFoundException.class,
-          () -> client.recordListBySubdomain(z, randomSld, RecordType.A));
+      assertTrue(client.recordListBySubdomain(z, randomSld, RecordType.A).isEmpty());
     } finally {
       // cleanup in case of failures during test
       try {
@@ -267,7 +263,7 @@ public class CfClientIntegrationTest {
   @Test
   void testBatch() throws Exception {
     // starting point: already existing zone 'mein-d-ns.de'
-    ZoneEntity zone = client.zoneGet(ZONE_STR);
+    ZoneEntity zone = client.zoneGet(ZONE_STR).orElseThrow();
 
     List<String> sldNames = createSldNames();
     List<RecordEntity> initialRecords = createInitialRecords(sldNames);
@@ -356,8 +352,7 @@ public class CfClientIntegrationTest {
     // Verify both records are deleted
     for (int i = 0; i < 2; i++) {
       String sldName = sldNames.get(i);
-      assertThrows(CloudflareNotFoundException.class,
-          () -> client.recordListBySubdomain(zone, sldName, RecordType.A));
+      assertTrue(client.recordListBySubdomain(zone, sldName, RecordType.A).isEmpty());
     }
   }
 
@@ -397,7 +392,7 @@ public class CfClientIntegrationTest {
 
   @Test
   void testFluentApi() throws Exception {
-    ZoneEntity zone = client.zoneGet(ZONE_STR);
+    ZoneEntity zone = client.zoneGet(ZONE_STR).orElseThrow();
     String fluentSld = "fluent-" + System.currentTimeMillis();
 
     try {
@@ -430,8 +425,7 @@ public class CfClientIntegrationTest {
           .getRecord(fluentSld)
           .delete(RecordType.A);
 
-      assertThrows(CloudflareNotFoundException.class,
-          () -> client.zone(ZONE_STR).getRecord(fluentSld, RecordType.A).get());
+      assertTrue(client.zone(ZONE_STR).getRecord(fluentSld, RecordType.A).get().isEmpty());
 
     } finally {
       try {
@@ -476,20 +470,15 @@ public class CfClientIntegrationTest {
 
   @Test
   void testPaging() throws Exception {
-    ZoneEntity zone = client.zoneGet(ZONE_STR);
+    ZoneEntity zone = client.zoneGet(ZONE_STR).orElseThrow();
     String pagingSld = "paging-" + System.currentTimeMillis();
     List<RecordEntity> createdRecords = new ArrayList<>();
     Set<String> createdIds = new HashSet<>();
 
     try {
-      List<RecordEntity> staleRecords = List.of();
-      try {
-        staleRecords = client.recordList(zone).stream()
-            .filter(record -> record.getName() != null && record.getName().startsWith("paging-"))
-            .toList();
-      } catch (CloudflareNotFoundException ignored) {
-        // The zone is empty.
-      }
+      List<RecordEntity> staleRecords = client.recordList(zone).stream()
+          .filter(record -> record.getName() != null && record.getName().startsWith("paging-"))
+          .toList();
       deleteQuietly(zone, staleRecords);
 
       // Each record gets its own name, so the order by name is unambiguous.
@@ -532,7 +521,7 @@ public class CfClientIntegrationTest {
           createdNamesInPageOrder, "The test records should be sorted by name");
 
       // Without PagingRequest all pages must be fetched, also if the page size is small
-      try (CfDnsClient smallPageClient = new CfDnsClient(true, CfDnsClientBuilder.DEFAULT_BASEURL,
+      try (CfDnsClient smallPageClient = new CfDnsClient(CfDnsClientBuilder.DEFAULT_BASEURL,
           new CfDnsClientBuilder.ApiTokenAuth(API_TOKEN), 5)) {
         List<RecordEntity> allRecords = awaitRecords(() -> smallPageClient.recordList(zone),
             recs -> ids(recs).containsAll(createdIds));
@@ -591,7 +580,7 @@ public class CfClientIntegrationTest {
 
   @Test
   void testApiErrorDetails() throws Exception {
-    ZoneEntity zone = client.zoneGet(ZONE_STR);
+    ZoneEntity zone = client.zoneGet(ZONE_STR).orElseThrow();
     String sub = "invalid-" + System.currentTimeMillis();
     try {
       // an A record with an invalid IP is rejected by Cloudflare
@@ -612,7 +601,7 @@ public class CfClientIntegrationTest {
 
   @Test
   void testRecordDeleteUnknownId() throws Exception {
-    ZoneEntity zone = client.zoneGet(ZONE_STR);
+    ZoneEntity zone = client.zoneGet(ZONE_STR).orElseThrow();
     CloudflareApiException e = assertThrows(CloudflareApiException.class,
         () -> client.recordDelete(zone, "0123456789abcdef0123456789abcdef"));
     assertInstanceOf(CloudflareNotFoundException.class, e);
@@ -623,30 +612,23 @@ public class CfClientIntegrationTest {
   @Test
   void testZoneNotFound() throws Exception {
     String unknownZone = "not-existing-" + System.currentTimeMillis() + ".de";
-    // emptyResultThrowsException = true
-    assertThrows(CloudflareNotFoundException.class, () -> client.zoneGet(unknownZone));
+    assertTrue(client.zoneGet(unknownZone).isEmpty());
     assertThrows(CloudflareNotFoundException.class, () -> client.zone(unknownZone));
-
-    // emptyResultThrowsException = false
-    try (CfDnsClient lenientClient = new CfDnsClientBuilder().withApiTokenAuth(API_TOKEN).build()) {
-      assertNull(lenientClient.zoneGet(unknownZone));
-      assertThrows(CloudflareNotFoundException.class, () -> lenientClient.zone(unknownZone));
-      assertNotNull(lenientClient.zoneGet(ZONE_STR));
-    }
+    assertTrue(client.zoneGet(ZONE_STR).isPresent());
   }
 
   @Test
   void testClientClose() throws Exception {
     CfDnsClient closeableClient = new CfDnsClientBuilder().withApiTokenAuth(API_TOKEN).build();
     // multiple requests with the same client
-    assertNotNull(closeableClient.zoneGet(ZONE_STR));
+    assertTrue(closeableClient.zoneGet(ZONE_STR).isPresent());
     assertFalse(closeableClient.zoneList().isEmpty());
     assertDoesNotThrow(closeableClient::close);
   }
 
   @Test
   void testMultiLevelSubdomainAndApex() throws Exception {
-    ZoneEntity zone = client.zoneGet(ZONE_STR);
+    ZoneEntity zone = client.zoneGet(ZONE_STR).orElseThrow();
     String multiLevel = "a.b-" + System.currentTimeMillis();
     String apexContent = "cf-client-test-" + System.currentTimeMillis();
     List<RecordEntity> created = new ArrayList<>();
@@ -684,7 +666,7 @@ public class CfClientIntegrationTest {
 
   @Test
   void testIdnSubdomain() throws Exception {
-    ZoneEntity zone = client.zoneGet(ZONE_STR);
+    ZoneEntity zone = client.zoneGet(ZONE_STR).orElseThrow();
     String idnSub = "bücher-" + System.currentTimeMillis();
     String punycodeSub = IDN.toASCII(idnSub);
     assertTrue(punycodeSub.startsWith("xn--"), punycodeSub);
@@ -706,8 +688,7 @@ public class CfClientIntegrationTest {
 
       // delete by the Unicode subdomain
       client.recordDeleteTypeIfExists(zone, idnSub, RecordType.A);
-      assertThrows(CloudflareNotFoundException.class,
-          () -> client.recordListBySubdomain(zone, idnSub, RecordType.A));
+      assertTrue(client.recordListBySubdomain(zone, idnSub, RecordType.A).isEmpty());
     } finally {
       try {
         client.recordDeleteTypeIfExists(zone, punycodeSub, RecordType.A);
@@ -717,7 +698,7 @@ public class CfClientIntegrationTest {
 
   @Test
   void testTypeFilter() throws Exception {
-    ZoneEntity zone = client.zoneGet(ZONE_STR);
+    ZoneEntity zone = client.zoneGet(ZONE_STR).orElseThrow();
     String sub = "types-" + System.currentTimeMillis();
     List<RecordEntity> created = new ArrayList<>();
     try {
@@ -745,7 +726,7 @@ public class CfClientIntegrationTest {
 
   @Test
   void testRecordAttributes() throws Exception {
-    ZoneEntity zone = client.zoneGet(ZONE_STR);
+    ZoneEntity zone = client.zoneGet(ZONE_STR).orElseThrow();
     String sub = "attr-" + System.currentTimeMillis();
     List<RecordEntity> created = new ArrayList<>();
     Instant start = Instant.now().minusSeconds(60);

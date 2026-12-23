@@ -51,31 +51,10 @@ class CfDnsClientBuilderTest {
   }
 
   @Test
-  void testBuildWithEmptyResultThrowsException() {
-    CfDnsClient client = new CfDnsClientBuilder()
-        .withApiTokenAuth("test-token")
-        .withEmptyResultThrowsException(true)
-        .build();
-
-    assertNotNull(client);
-  }
-
-  @Test
-  void testBuildWithEmptyResultDoesNotThrowException() {
-    CfDnsClient client = new CfDnsClientBuilder()
-        .withApiTokenAuth("test-token")
-        .withEmptyResultThrowsException(false)
-        .build();
-
-    assertNotNull(client);
-  }
-
-  @Test
   void testBuilderMethodChaining() {
     CfDnsClient client = new CfDnsClientBuilder()
         .withApiTokenAuth("test-token")
         .withBaseUrl("https://custom-api.example.com")
-        .withEmptyResultThrowsException(true)
         .build();
 
     assertNotNull(client);
@@ -126,17 +105,6 @@ class CfDnsClientBuilderTest {
     assertNotNull(client);
   }
 
-  @Test
-  void testEmptyResultThrowsExceptionToggle() {
-    // Test toggling the flag multiple times (last one wins)
-    CfDnsClient client = new CfDnsClientBuilder()
-        .withApiTokenAuth("test-token")
-        .withEmptyResultThrowsException(true)
-        .withEmptyResultThrowsException(false)  // This should override
-        .build();
-
-    assertNotNull(client);
-  }
 
   @Test
   void testBaseUrlMustUseHttps() {

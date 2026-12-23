@@ -1,5 +1,13 @@
 # Changelog
 
+- 2.0.0:
+  - **Breaking Changes**:
+    - Removed `withEmptyResultThrowsException`; empty list results are always returned as empty lists.
+    - `zoneGet(String)` now returns `Optional<ZoneEntity>`; use `orElseThrow()` or handle `Optional.empty()`.
+    - `CloudflareNotFoundException` is reserved for HTTP 404 responses and `client.zone(name)` when the zone does not exist.
+    - `recordCreate` and `recordUpdate` throw `CloudflareApiException` if a successful response contains no record.
+  - **Migration**:
+    - Replace `withEmptyResultThrowsException(...)` with explicit handling of `Optional` and empty lists. For example, use `zoneGet(name).orElseThrow()` when a zone is required and `records.isEmpty()` for list results.
 - 1.0.0:
   - **Breaking Changes**:
     - `recordList` overloads replaced, because they were ambiguous (e.g. `recordList(zone, null)` didn't compile):

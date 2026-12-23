@@ -56,7 +56,7 @@ class CfBasicHttpClientErrorTest {
       }
     });
     server.start();
-    client = new CfDnsClient(false, "http://localhost:" + server.getAddress().getPort(),
+    client = new CfDnsClient("http://localhost:" + server.getAddress().getPort(),
         new CfDnsClientBuilder.ApiTokenAuth("test-token"));
   }
 
@@ -118,7 +118,7 @@ class CfBasicHttpClientErrorTest {
   void successWithTimestampsAndReusedClient() throws CloudflareApiException {
     respond(200, ZONE_JSON);
 
-    ZoneEntity zone = client.zoneGet("example.com");
+    ZoneEntity zone = client.zoneGet("example.com").orElseThrow();
     assertNotNull(zone);
     assertEquals("2025-01-20T08:56:34.736214Z", zone.getCreatedOn().toString());
 
@@ -138,7 +138,7 @@ class CfBasicHttpClientErrorTest {
   void responseTimeoutIsApplied() throws Exception {
     respond(200, ZONE_JSON);
     delayMillis = 2000;
-    try (CfDnsClient timeoutClient = new CfDnsClient(false,
+    try (CfDnsClient timeoutClient = new CfDnsClient(
         "http://localhost:" + server.getAddress().getPort(),
         new CfDnsClientBuilder.ApiTokenAuth("test-token"), CfDnsClient.RECORDS_PER_PAGE,
         CfDnsClientBuilder.DEFAULT_CONNECT_TIMEOUT, Duration.ofMillis(200))) {

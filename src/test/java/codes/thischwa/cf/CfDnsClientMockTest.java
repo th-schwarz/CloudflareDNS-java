@@ -9,7 +9,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.lang.reflect.Field;
 import java.net.IDN;
 import java.util.List;
 import java.util.Map;
@@ -65,11 +64,6 @@ class CfDnsClientMockTest {
                 .withApiTokenAuth("test-token")
                 .build();
 
-        // Replace the internal HTTP client with our mock using reflection
-        // Note: This is a workaround since CfBasicHttpClient methods are package-private
-        Field responseValidatorField = CfDnsClient.class.getDeclaredField("responseValidator");
-        responseValidatorField.setAccessible(true);
-        responseValidatorField.set(client, new ResponseValidator(false));
     }
 
     @Test
@@ -163,7 +157,7 @@ class CfDnsClientMockTest {
         CfDnsClient spyClient = spy(client);
         doReturn(mockResponse).when(spyClient).getRequest(anyString(), eq(ZoneMultipleResponse.class));
 
-        ZoneEntity result = spyClient.zoneGet(TEST_ZONE_NAME);
+        ZoneEntity result = spyClient.zoneGet(TEST_ZONE_NAME).orElseThrow();
 
         assertNotNull(result);
         assertEquals(TEST_ZONE_ID, result.getId());
@@ -358,6 +352,34 @@ class CfDnsClientMockTest {
     }
 
     @Test
+    void testRecordCreateWithoutResultThrowsApiException() throws Exception {
+        RecordSingleResponse response = new RecordSingleResponse();
+        response.setResponseResultInfo(createSuccessResultInfo());
+        CfDnsClient spyClient = spy(client);
+        doReturn(response).when(spyClient).postRequest(anyString(), any(), eq(RecordSingleResponse.class));
+
+        CloudflareApiException exception = assertThrows(CloudflareApiException.class,
+                () -> spyClient.recordCreate(createTestZone(), "test.example.com", 300,
+                        RecordType.A, "1.2.3.4"));
+
+        assertEquals(CloudflareApiException.class, exception.getClass());
+    }
+
+    @Test
+    void testRecordUpdateWithoutResultThrowsApiException() throws Exception {
+        RecordSingleResponse response = new RecordSingleResponse();
+        response.setResponseResultInfo(createSuccessResultInfo());
+        CfDnsClient spyClient = spy(client);
+        doReturn(response).when(spyClient).patchRequest(anyString(), any(), eq(RecordSingleResponse.class));
+        RecordEntity record = RecordEntity.build(TEST_RECORD_ID, "1.2.3.4");
+
+        CloudflareApiException exception = assertThrows(CloudflareApiException.class,
+                () -> spyClient.recordUpdate(createTestZone(), record));
+
+        assertEquals(CloudflareApiException.class, exception.getClass());
+    }
+
+    @Test
     void testRecordDeleteTypeIfExists() throws Exception {
         ZoneEntity zone = createTestZone();
 
@@ -390,10 +412,12 @@ class CfDnsClientMockTest {
         ZoneEntity zone = createTestZone();
 
         CfDnsClient spyClient = spy(client);
-        doThrow(new CloudflareNotFoundException("Not found")).when(spyClient).recordListBySubdomain(any(), anyString(), any());
+        doReturn(recordResponse(List.of(), new ResultInfo(0)))
+                .when(spyClient).getRequest(anyString(), eq(RecordMultipleResponse.class));
 
-        // Should not throw exception when record doesn't exist
+        // An empty list means no records need to be deleted.
         assertDoesNotThrow(() -> spyClient.recordDeleteTypeIfExists(zone, "test", RecordType.A));
+        verify(spyClient, never()).deleteRequest(anyString(), eq(RecordSingleResponse.class));
     }
 
     @Test
@@ -451,24 +475,12 @@ class CfDnsClientMockTest {
     }
 
     @Test
-    void testZoneGet_NotFound_ReturnsNull() throws Exception {
+    void testZoneGet_NotFound_ReturnsEmptyOptional() throws Exception {
         CfDnsClient spyClient = spy(client);
         doReturn(zoneResponse(List.of(), new ResultInfo(0)))
                 .when(spyClient).getRequest(anyString(), eq(ZoneMultipleResponse.class));
 
-        assertNull(spyClient.zoneGet("unknown.com"));
-    }
-
-    @Test
-    void testZoneGet_NotFound_ThrowsIfEnabled() throws Exception {
-        CfDnsClient throwingClient = spy(new CfDnsClientBuilder()
-                .withApiTokenAuth("test-token")
-                .withEmptyResultThrowsException(true)
-                .build());
-        doReturn(zoneResponse(List.of(), new ResultInfo(0)))
-                .when(throwingClient).getRequest(anyString(), eq(ZoneMultipleResponse.class));
-
-        assertThrows(CloudflareNotFoundException.class, () -> throwingClient.zoneGet("unknown.com"));
+        assertTrue(spyClient.zoneGet("unknown.com").isEmpty());
     }
 
     @Test
@@ -478,6 +490,16 @@ class CfDnsClientMockTest {
                 .when(spyClient).getRequest(anyString(), eq(ZoneMultipleResponse.class));
 
         assertThrows(CloudflareNotFoundException.class, () -> spyClient.zone("unknown.com"));
+    }
+
+    @Test
+    void testRecordListsWithoutMatchesReturnEmptyLists() throws Exception {
+        CfDnsClient spyClient = spy(client);
+        doReturn(recordResponse(List.of(), new ResultInfo(0)))
+                .when(spyClient).getRequest(anyString(), eq(RecordMultipleResponse.class));
+
+        assertTrue(spyClient.recordListBySubdomain(createTestZone(), "unknown").isEmpty());
+        assertTrue(spyClient.recordListByType(createTestZone(), RecordType.A).isEmpty());
     }
 
     @Test

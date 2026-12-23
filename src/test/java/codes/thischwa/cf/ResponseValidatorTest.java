@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 
 import codes.thischwa.cf.model.AbstractResponse;
-import codes.thischwa.cf.model.RecordEntity;
 import codes.thischwa.cf.model.RecordMultipleResponse;
 import codes.thischwa.cf.model.RecordSingleResponse;
 import codes.thischwa.cf.model.ResponseResultInfo;
@@ -36,16 +35,11 @@ class ResponseValidatorTest {
   @Mock
   private RecordSingleResponse mockSingleResponse;
 
-  @Mock
-  private RecordEntity mockRecordEntity;
-
-  private ResponseValidator validatorWithException;
-  private ResponseValidator validatorWithoutException;
+  private ResponseValidator validator;
 
   @BeforeEach
   void setUp() {
-    validatorWithException = new ResponseValidator(true);
-    validatorWithoutException = new ResponseValidator(false);
+    validator = new ResponseValidator();
   }
 
   @Test
@@ -53,7 +47,7 @@ class ResponseValidatorTest {
     when(mockResponse.getResponseResultInfo()).thenReturn(mockResultInfo);
     when(mockResultInfo.isSuccess()).thenReturn(true);
 
-    assertDoesNotThrow(() -> validatorWithException.validate(mockResponse, false));
+    assertDoesNotThrow(() -> validator.validate(mockResponse, false));
   }
 
   @Test
@@ -69,7 +63,7 @@ class ResponseValidatorTest {
     when(mockResultInfo.getErrors()).thenReturn(errors);
 
     CloudflareApiException exception = assertThrows(CloudflareApiException.class,
-        () -> validatorWithException.validate(mockResponse, false));
+        () -> validator.validate(mockResponse, false));
     assertTrue(exception.getMessage().contains("Fehler 1"));
     assertTrue(exception.getMessage().contains("Fehler 2"));
   }
@@ -81,56 +75,26 @@ class ResponseValidatorTest {
     when(mockMultipleResponse.getResultInfo()).thenReturn(new ResultInfo(2));
 
     CloudflareApiException exception = assertThrows(CloudflareApiException.class,
-        () -> validatorWithException.validate(mockMultipleResponse, true));
+        () -> validator.validate(mockMultipleResponse, true));
     assertTrue(exception.getMessage().contains("Unexpected result count: 2"));
   }
 
   @Test
-  void validateEmptyResultWithExceptionEnabled() {
+  void validateEmptyMultipleResult() {
     when(mockMultipleResponse.getResponseResultInfo()).thenReturn(mockResultInfo);
     when(mockResultInfo.isSuccess()).thenReturn(true);
     when(mockMultipleResponse.getResultInfo()).thenReturn(new ResultInfo(0));
 
-    assertThrows(CloudflareNotFoundException.class,
-        () -> validatorWithException.validate(mockMultipleResponse, false));
+    assertDoesNotThrow(() -> validator.validate(mockMultipleResponse, false));
+    assertDoesNotThrow(() -> validator.validate(mockMultipleResponse, true));
   }
 
   @Test
-  void validateEmptyResultWithExceptionDisabled() {
-    when(mockMultipleResponse.getResponseResultInfo()).thenReturn(mockResultInfo);
-    when(mockResultInfo.isSuccess()).thenReturn(true);
-    when(mockMultipleResponse.getResultInfo()).thenReturn(new ResultInfo(0));
-
-    assertDoesNotThrow(() -> validatorWithoutException.validate(mockMultipleResponse, true));
-  }
-
-  @Test
-  void validateSingleResultWithNullResultAndExceptionEnabled() {
+  void validateSingleResponseWithoutResultIsValid() {
     when(mockSingleResponse.getResponseResultInfo()).thenReturn(mockResultInfo);
     when(mockResultInfo.isSuccess()).thenReturn(true);
-    when(mockSingleResponse.getResult()).thenReturn(null);
 
-    assertThrows(CloudflareNotFoundException.class,
-        () -> validatorWithException.validate(mockSingleResponse, false));
-  }
-
-  @Test
-  void validateSingleResultWithNullResultAndExceptionDisabled() {
-    when(mockSingleResponse.getResponseResultInfo()).thenReturn(mockResultInfo);
-    when(mockResultInfo.isSuccess()).thenReturn(true);
-    // mockSingleResponse.getResult() returns null by default (no stubbing needed)
-
-    assertDoesNotThrow(() -> validatorWithoutException.validate(mockSingleResponse, false));
-  }
-
-  @Test
-  void validateSingleResultWithValidResult() {
-    when(mockSingleResponse.getResponseResultInfo()).thenReturn(mockResultInfo);
-    when(mockResultInfo.isSuccess()).thenReturn(true);
-    when(mockSingleResponse.getResult()).thenReturn(mockRecordEntity);
-
-    assertDoesNotThrow(() -> validatorWithException.validate(mockSingleResponse, false));
-    assertDoesNotThrow(() -> validatorWithoutException.validate(mockSingleResponse, false));
+    assertDoesNotThrow(() -> validator.validate(mockSingleResponse, false));
   }
 
   private static ZoneMultipleResponse zoneResponse(int count) {
@@ -147,11 +111,10 @@ class ResponseValidatorTest {
   }
 
   @Test
-  void validateZoneResponseEmptyWithExceptionEnabled() {
+  void validateZoneResponseEmpty() {
     ZoneMultipleResponse resp = zoneResponse(0);
     resp.setResultInfo(new ResultInfo(0));
-    assertThrows(CloudflareNotFoundException.class, () -> validatorWithException.validate(resp, true));
-    assertDoesNotThrow(() -> validatorWithoutException.validate(resp, true));
+    assertDoesNotThrow(() -> validator.validate(resp, true));
   }
 
   @Test
@@ -159,17 +122,16 @@ class ResponseValidatorTest {
     ZoneMultipleResponse resp = zoneResponse(2);
     resp.setResultInfo(new ResultInfo(2));
     CloudflareApiException exception = assertThrows(CloudflareApiException.class,
-        () -> validatorWithoutException.validate(resp, true));
+        () -> validator.validate(resp, true));
     assertTrue(exception.getMessage().contains("Unexpected result count: 2"));
   }
 
   @Test
   void validateMultipleResponseWithoutResultInfoFallsBackToResultSize() {
     // no result_info -> count is derived from the result list
-    assertThrows(CloudflareNotFoundException.class,
-        () -> validatorWithException.validate(zoneResponse(0), false));
+    assertDoesNotThrow(() -> validator.validate(zoneResponse(0), false));
     assertThrows(CloudflareApiException.class,
-        () -> validatorWithoutException.validate(zoneResponse(2), true));
-    assertDoesNotThrow(() -> validatorWithException.validate(zoneResponse(1), true));
+        () -> validator.validate(zoneResponse(2), true));
+    assertDoesNotThrow(() -> validator.validate(zoneResponse(1), true));
   }
 }

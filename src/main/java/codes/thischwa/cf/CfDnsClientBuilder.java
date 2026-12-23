@@ -28,7 +28,6 @@ public class CfDnsClientBuilder {
    */
   public static final Duration DEFAULT_RESPONSE_TIMEOUT = Duration.ofSeconds(30);
 
-  private boolean emptyResultThrowsException;
   private CfAuth auth;
   private Duration connectTimeout = DEFAULT_CONNECT_TIMEOUT;
   private Duration responseTimeout = DEFAULT_RESPONSE_TIMEOUT;
@@ -36,21 +35,6 @@ public class CfDnsClientBuilder {
   @Nullable
   private String baseUrl;
 
-  /**
-   * Configures whether an exception should be thrown when an empty result is encountered
-   * during operations performed by the `CfDnsClient`.
-   *
-   * @param emptyResultThrowsException a boolean flag indicating if an exception should be thrown
-   *                                   when an empty result is returned. If set to `true`, operations
-   *                                   that result in an empty response will throw an exception;
-   *                                   otherwise, they will not.
-   * @return the current instance of {@code CfDnsClientBuilder}, allowing for method chaining
-   *         to further configure the builder.
-   */
-  public CfDnsClientBuilder withEmptyResultThrowsException(boolean emptyResultThrowsException) {
-    this.emptyResultThrowsException = emptyResultThrowsException;
-    return this;
-  }
 
   /**
    * Sets the base URL to be used by the {@code CfDnsClient}.
@@ -182,7 +166,7 @@ public class CfDnsClientBuilder {
    *
    * @return a new instance of {@code CfDnsClient} configured with the
    *         specified options such as base URL, authentication details,
-   *         and the exception-handling policy for empty results.
+   *         and timeouts.
    * @throws IllegalStateException if no authentication was configured
    */
   public CfDnsClient build() {
@@ -191,8 +175,8 @@ public class CfDnsClientBuilder {
           "No authentication configured, use withApiTokenAuth(...) or withEmailKeyAuth(...)");
     }
     String url = baseUrl == null ? DEFAULT_BASEURL : baseUrl;
-    return new CfDnsClient(emptyResultThrowsException, url, auth, CfDnsClient.RECORDS_PER_PAGE,
-        connectTimeout, responseTimeout);
+    return new CfDnsClient(url, auth, CfDnsClient.RECORDS_PER_PAGE, connectTimeout,
+        responseTimeout);
   }
 
   /**

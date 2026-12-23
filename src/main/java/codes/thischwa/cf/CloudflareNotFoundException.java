@@ -8,8 +8,8 @@ import java.util.List;
  * This exception is thrown to indicate that a requested resource was not found during interaction
  * with the Cloudflare API.
  *
- * <p>It is thrown if Cloudflare responds with HTTP status 404, or if a result is empty and
- * 'emptyResultThrowsException' is enabled.
+ * <p>It is thrown if Cloudflare responds with HTTP status 404 or if a zone requested through the
+ * fluent API does not exist.
  */
 public class CloudflareNotFoundException extends CloudflareApiException {
 
