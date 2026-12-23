@@ -1,6 +1,6 @@
 # Test Report
 
-_Generated on 2026-11-27 12:33:59 UTC_
+_Generated on 2026-12-23 17:19:22 UTC_
 
 **✅ All tests passed**
 
@@ -10,7 +10,7 @@ Build outcome: **success**
 
 | | Tests | Passed | Failed | Skipped |
 |---|---|---|---|---|
-| **Total** | 165 | 165 | 0 | 0 |
+| **Total** | 161 | 161 | 0 | 0 |
 
 ### Details
 
@@ -20,11 +20,11 @@ Build outcome: **success**
 | ✅ | codes.thischwa.cf.CfBasicHttpClientTest | 9 | 9 | 0 | 0 |
 | ✅ | codes.thischwa.cf.CfClientIntegrationTest | 19 | 19 | 0 | 0 |
 | ✅ | codes.thischwa.cf.CfClientPenTest | 4 | 4 | 0 | 0 |
-| ✅ | codes.thischwa.cf.CfDnsClientBuilderTest | 21 | 21 | 0 | 0 |
-| ✅ | codes.thischwa.cf.CfDnsClientMockTest | 42 | 42 | 0 | 0 |
+| ✅ | codes.thischwa.cf.CfDnsClientBuilderTest | 18 | 18 | 0 | 0 |
+| ✅ | codes.thischwa.cf.CfDnsClientMockTest | 44 | 44 | 0 | 0 |
 | ✅ | codes.thischwa.cf.CfRequestTest | 10 | 10 | 0 | 0 |
 | ✅ | codes.thischwa.cf.ObjectMapperTest | 4 | 4 | 0 | 0 |
-| ✅ | codes.thischwa.cf.ResponseValidatorTest | 11 | 11 | 0 | 0 |
+| ✅ | codes.thischwa.cf.ResponseValidatorTest | 8 | 8 | 0 | 0 |
 | ✅ | codes.thischwa.cf.fluent.FluentApiTest | 15 | 15 | 0 | 0 |
 | ✅ | codes.thischwa.cf.model.BatchEntryTest | 2 | 2 | 0 | 0 |
 | ✅ | codes.thischwa.cf.model.PagingRequestTest | 8 | 8 | 0 | 0 |
@@ -38,4 +38,4 @@ Build outcome: **success**
 |---|---|---|
 | codes.thischwa.cf.fluent | 100% (23/23) | 100% (4/4) |
 | codes.thischwa.cf.model | 100% (102/102) | 96% (23/24) |
-| codes.thischwa.cf | 97% (441/454) | 88% (189/214) |
+| codes.thischwa.cf | 97% (427/439) | 88% (178/202) |
