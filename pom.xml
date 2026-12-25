@@ -36,14 +36,14 @@
         <linkXRef>false</linkXRef>
 
         <!-- 3rd party dependencies -->
-        <jackson.version>3.2.4</jackson.version>
-        <httpclient5.version>5.6.4</httpclient5.version>
+        <jackson.version>3.3.1</jackson.version>
+        <httpclient5.version>5.7</httpclient5.version>
         <lombok.version>1.18.48</lombok.version>
-        <slf4j.version>2.0.18</slf4j.version>
-        <logback-classic.version>1.6.6</logback-classic.version>
-        <junit5.version>5.14.2</junit5.version>
-        <mockito-junit5.version>5.24.0</mockito-junit5.version>
-        <lombok-maven-plugin.version>1.18.20.0</lombok-maven-plugin.version>
+        <slf4j.version>2.0.20</slf4j.version>
+        <logback-classic.version>1.6.10</logback-classic.version>
+        <junit5.version>6.1.3</junit5.version>
+        <mockito-junit5.version>5.25.0</mockito-junit5.version>
+        <maven-antrun-plugin.version>3.2.0</maven-antrun-plugin.version>
         <jetbrains-annotations.version>26.1.0</jetbrains-annotations.version>
     </properties>
 
@@ -196,7 +196,7 @@
                 <!-- generates the code coverage report for sonar cube -->
                 <groupId>org.jacoco</groupId>
                 <artifactId>jacoco-maven-plugin</artifactId>
-                <version>0.8.15</version>
+                <version>0.8.16</version>
                 <executions>
                     <execution>
                         <id>prepare-agent</id>
@@ -221,28 +221,33 @@
                 <!-- to export test summary -->
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
-                <version>3.6.0</version>
+                <version>3.7.0</version>
             </plugin>
 
             <plugin>
                 <!-- delombok -->
-                <groupId>org.projectlombok</groupId>
-                <artifactId>lombok-maven-plugin</artifactId>
-                <version>${lombok-maven-plugin.version}</version>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <version>${maven-antrun-plugin.version}</version>
                 <executions>
                     <execution>
                         <id>delombok-sources</id>
                         <phase>generate-sources</phase>
                         <goals>
-                            <goal>delombok</goal>
+                            <goal>run</goal>
                         </goals>
+                        <configuration>
+                            <target>
+                                <taskdef name="delombok" classname="lombok.delombok.ant.Tasks$Delombok"
+                                         classpathref="maven.plugin.classpath"/>
+                                <mkdir dir="${project.build.directory}/delombok"/>
+                                <delombok from="src/main/java" to="${project.build.directory}/delombok"
+                                          encoding="${project.build.sourceEncoding}"
+                                          classpathref="maven.compile.classpath"/>
+                            </target>
+                        </configuration>
                     </execution>
                 </executions>
-                <configuration>
-                    <sourceDirectory>src/main/java</sourceDirectory>
-                    <outputDirectory>${project.build.directory}/delombok</outputDirectory>
-                    <addOutputDirectory>false</addOutputDirectory>
-                </configuration>
                 <dependencies>
                     <dependency>
                         <groupId>org.projectlombok</groupId>
