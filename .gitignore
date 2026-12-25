@@ -6,6 +6,7 @@
 /.springBeans
 /.idea
 *.iml
+__pycache__/
 
 # local files
 /info.txt
